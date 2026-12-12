@@ -60,7 +60,7 @@ root.innerHTML=template;
   async function removeProjectAsset(project:Project,kind:'audio'|'art'){if(!cloud||!cloudUser)return;const bucket=kind==='audio'?'track-audio':'track-art',path=kind==='audio'?project.audioPath:project.artPath;await removeAsset(cloud,bucket,path);if(kind==='audio'){project.audioPath=undefined;project.audioName=undefined}else{project.artPath=undefined;project.artName=undefined}save()}
   async function migrateLocalAssets(){if(!cloudUser)return;for(const p of data.projects){try{const a=await audioGet(p.id);if(a?.blob&&!p.audioPath)await uploadProjectAsset(p.id,'audio',a.blob,a.name||'Track.mp3');const art=await artGet(p.id);if(art?.blob&&!p.artPath)await uploadProjectAsset(p.id,'art',art.blob,art.name||'Artwork.jpg')}catch(error){console.warn('An existing local media file could not be copied to Supabase',error)}}}
   async function hydrateCloudUser(){if(!cloud||!cloudUser||cloudBusy)return;cloudBusy=true;setCloudStatus('Loading cloud tracks…');try{const userId=cloudUser.id,previousOwner=localStorage.getItem(KEY+'-owner');if(previousOwner&&previousOwner!==userId)data=starter();const {data:rows,error}=await cloud.from('tracks').select('*').eq('user_id',userId).order('updated_at',{ascending:false});if(error)throw error;if(rows?.length){const localOnly=data.projects.filter(p=>!rows.some(r=>r.id===p.id));data.projects=[...localOnly,...rows.map((r:TrackRecord)=>fromTrackRecord(r))];data.activeId=data.projects.some(p=>p.id===data.activeId)?data.activeId:data.projects[0].id;localStorage.setItem(KEY,JSON.stringify(data));localStorage.setItem(KEY+'-owner',userId);render()}else if(!data.projects.length){localStorage.setItem(KEY+'-owner',userId);render()}await migrateLocalAssets();if(await syncCloudNow())hydratedUserId=userId}catch(error){console.error('Could not load Supabase tracks',error);setCloudStatus('Cloud connection error · retry Sync now');$('saveState').textContent='Saved on this device · cloud connection failed';toast('Could not load your cloud tracks.')}finally{cloudBusy=false}}
-  function initCloud(){if(!isCloudConfigured||!cloud){setCloudStatus('Local only · Supabase setup needed');$('authBtn').textContent='Cloud setup';return}setCloudStatus('Cloud ready · sign in to sync');cloud.auth.onAuthStateChange((event,session)=>{cloudUser=session?.user||null;if(cloudUser){$('authBtn').textContent='Sign out';if(hydratedUserId!==cloudUser.id)window.setTimeout(()=>void hydrateCloudUser(),0)}else{hydratedUserId=null;$('authBtn').textContent='Connect cloud';setCloudStatus('Cloud ready · sign in to sync');if(event==='SIGNED_OUT'){data={activeId:'',projects:[]};localStorage.removeItem(KEY);render()}}})}
+  function initCloud(){if(!isCloudConfigured||!cloud){setCloudStatus('Local only · Supabase setup needed');$('authBtn').textContent='Cloud setup';return}setCloudStatus('Cloud ready · sign in to sync');cloud.auth.onAuthStateChange((event,session)=>{cloudUser=session?.user||null;if(cloudUser){closeAuth();$('authBtn').textContent='Sign out';if(hydratedUserId!==cloudUser.id)window.setTimeout(()=>void hydrateCloudUser(),0)}else{hydratedUserId=null;$('authBtn').textContent='Sign in';setCloudStatus('Cloud ready · sign in to sync');if(event==='SIGNED_OUT'){data={activeId:'',projects:[]};localStorage.removeItem(KEY);render()}}})}
   const $=(id:string):any=>document.getElementById(id);let toastTimer:number;let noteTimer:number|undefined;
   const active=()=>data.projects.find(p=>p.id===data.activeId)||data.projects[0];
   const save=()=>{localStorage.setItem(KEY,JSON.stringify(data));$('saveState').textContent=cloudUser?'Saving to Supabase…':'Saved on this device';scheduleCloudSync()};
@@ -105,10 +105,55 @@ root.innerHTML=template;
   $('completeStageBtn').addEventListener('click',()=>{const p=active(),tasks=p.stageTasks[p.stage];if(!tasks.every(t=>t.done)){tasks.forEach(t=>t.done=true);toast('Stage checked off. Keep the momentum.')}if(p.stage<stages.length-1)p.stage++;render()});
   const modal=$('modalBack');$('newProjectBtn').addEventListener('click',()=>{modal.classList.add('open');$('newTitle').focus()});$('cancelModal').addEventListener('click',()=>modal.classList.remove('open'));modal.addEventListener('click',(e:any)=>{if(e.target===modal)modal.classList.remove('open')});
   $('projectForm').addEventListener('submit',async (e:any)=>{e.preventDefault();const title=$('newTitle').value.trim();if(!title)return;const artwork=$('newArtFile').files&&$('newArtFile').files[0];if(artwork&&(!artwork.type.startsWith('image/')||artwork.size>15*1024*1024)){toast('Choose an image under 15 MB for track art.');return}const p={id:crypto.randomUUID(),title,meta:'',arrangementVersion:$('newArrangementVersion').value.trim(),mixVersion:$('newMixVersion').value.trim(),masteredVersion:$('newMasteredVersion').value.trim(),trackType:$('newTrackType').value,releaseType:$('newReleaseType').value,bpm:$('newBpm').value===''?'' as const:Number($('newBpm').value),key:$('newKey').value.trim(),genre:$('newGenre').value.trim(),releaseDate:$('newDate').value,stage:0,stageTasks:stages.map(s=>s.tasks.map(([title,hint])=>({title,hint,done:false,custom:false}))),todos:[],notes:'',timestampNotes:[]};data.projects.unshift(p);data.activeId=p.id;try{if(artwork){await artPut({trackId:p.id,name:artwork.name,blob:artwork,updatedAt:Date.now()});if(cloudUser)await uploadProjectAsset(p.id,'art',artwork,artwork.name)}}catch(err){console.error(err);toast('Track created, but artwork could not be saved.')}$('projectForm').reset();modal.classList.remove('open');render();if(artwork)toast('New track started with artwork.');else toast('New track started.')});
-  const authModal=$('authModalBack');$('authBtn').addEventListener('click',async()=>{if(!isCloudConfigured||!cloud){toast('Add the Supabase URL and publishable key to enable cloud sync.');return}if(cloudUser){if(!await syncCloudNow())return;const {error}=await cloud.auth.signOut();if(error)toast('Could not sign out.');return}authModal.classList.add('open');$('authEmail').focus()});$('cancelAuth').addEventListener('click',()=>authModal.classList.remove('open'));authModal.addEventListener('click',(e:any)=>{if(e.target===authModal)authModal.classList.remove('open')});$('authForm').addEventListener('submit',async(e:any)=>{e.preventDefault();if(!cloud)return;const button=$('authForm').querySelector('button[type=submit]');button.disabled=true;const {error}=await cloud.auth.signInWithOtp({email:$('authEmail').value.trim(),options:{emailRedirectTo:window.location.origin}});button.disabled=false;if(error){console.error(error);toast('Could not send sign-in link. Check your Supabase Auth email settings.')}else{authModal.classList.remove('open');toast('Check your email for the sign-in link.')}});
+  const authModal=$('authModalBack');
+  const submitAuth=$('submitAuth');
+  const authError=$('authError');
+  function closeAuth(){
+    $('authPassword').value='';
+    authError.textContent='';
+    authModal.classList.remove('open');
+  }
+  $('authBtn').addEventListener('click',async()=>{
+    if(!isCloudConfigured||!cloud){toast('Cloud sync is unavailable.');return}
+    if(cloudUser){
+      if(!await syncCloudNow())return;
+      const {error}=await cloud.auth.signOut();
+      if(error)toast('Could not sign out.');
+      return;
+    }
+    authModal.classList.add('open');
+    $('authEmail').focus();
+  });
+  $('cancelAuth').addEventListener('click',closeAuth);
+  authModal.addEventListener('click',(e:Event)=>{if(e.target===authModal)closeAuth()});
+  $('authForm').addEventListener('submit',async(e:Event)=>{
+    e.preventDefault();
+    if(!cloud||submitAuth.disabled)return;
+    authError.textContent='';
+    submitAuth.disabled=true;
+    submitAuth.textContent='Signing in…';
+    const unavailable='Could not connect. Check your connection and try again.';
+    try{
+      const {error}=await cloud.auth.signInWithPassword({
+        email:$('authEmail').value.trim(),
+        password:$('authPassword').value
+      });
+      if(!error){closeAuth();return}
+      if(!authModal.classList.contains('open'))return;
+      authError.textContent=error.status===429 ? 'Too many attempts. Wait a few minutes and try again.'
+        : error.code==='invalid_credentials' ? 'Check your email address and password and try again.'
+        : error.status===0||error.status>=500 ? unavailable : 'Sign-in failed. Check your account settings.';
+      $('authPassword').focus();
+    }catch{
+      if(authModal.classList.contains('open'))authError.textContent=unavailable;
+    }finally{
+      submitAuth.disabled=false;
+      submitAuth.textContent='Sign in';
+    }
+  });
   $('syncCloudBtn').addEventListener('click',async()=>{if(!cloudUser){$('authBtn').click();return}if(cloudBusy)return;if(hydratedUserId!==cloudUser.id)await hydrateCloudUser();else{await migrateLocalAssets();await syncCloudNow()}});
   $('exportBtn').addEventListener('click',()=>{const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='finish-room-backup.json';a.click();URL.revokeObjectURL(a.href);toast('Backup downloaded.')});
   $('resetBtn').addEventListener('click',()=>{if(confirm('Restore the starter project? This replaces the projects currently saved in this browser.')){data=starter();render();toast('Starter project restored.')}});
-  document.addEventListener('keydown',(e:any)=>{if(e.key==='Escape'){modal.classList.remove('open');authModal.classList.remove('open');closeDeleteConfirm()}});render();initCloud();
+  document.addEventListener('keydown',(e:any)=>{if(e.key==='Escape'){modal.classList.remove('open');closeAuth();closeDeleteConfirm()}});render();initCloud();
 })();
 

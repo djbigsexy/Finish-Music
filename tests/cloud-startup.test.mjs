@@ -11,7 +11,7 @@ async function boot({ signedIn = true, fail = false, remote = [] } = {}) {
   const element = id => {
     if (!elements.has(id)) elements.set(id, {
       textContent: '', value: '', style: {}, dataset: {}, innerHTML: '', listeners: {},
-      classList: { add(){}, remove(){}, toggle(){} },
+      classList: { add(){}, remove(){}, toggle(){}, contains(){return true} },
       addEventListener(name, fn){ this.listeners[name] = fn; },
       querySelector(){ return element('query-child'); }, querySelectorAll(){return []},
       removeAttribute(){}, setAttribute(){}, focus(){}, pause(){}, load(){},
@@ -49,7 +49,7 @@ async function boot({ signedIn = true, fail = false, remote = [] } = {}) {
     }
   }
   await flush();
-  return {elements,writes,storage,flush,setFailure:value=>{fail=value}};
+  return {cloud,element,elements,writes,storage,flush,setFailure:value=>{fail=value}};
 }
 
 test('signed-in app startup copies cached tracks into Supabase', async()=>{
@@ -74,4 +74,26 @@ test('failed sync stays visible, preserves local data, and manual retry succeeds
 test('existing cloud tracks do not discard a newly created local track',async()=>{
   const app=await boot({remote:[{id:'remote-track',title:'Cloud track',user_id:'user-1',stage:0,stage_tasks:[],todos:[],timestamp_notes:[]}]});
   assert.deepEqual(app.writes.at(-1).map(row=>row.id).sort(),['local-track','remote-track']);
+});
+
+test('existing account login uses password only, allows retry and clears the password',async()=>{
+  const {cloud,element:field,writes}=await boot({signedIn:false});
+  await field('authBtn').click();
+  const calls=[];
+  cloud.auth.signInWithPassword=async credentials=>{
+    calls.push({...credentials});
+    return {error:calls.length===1 ? {code:'invalid_credentials',status:400} : null};
+  };
+  const submit=()=>field('authForm').listeners.submit({preventDefault(){}});
+  field('authEmail').value=' owner@example.com ';
+  field('authPassword').value='wrong';
+  await submit();
+  assert.match(field('authError').textContent,/Check your email address/);
+  assert.equal(field('submitAuth').disabled,false);
+  assert.equal(writes.length,0);
+  field('authPassword').value=' test password ';
+  await submit();
+  assert.deepEqual(calls[1],{email:'owner@example.com',password:' test password '});
+  assert.equal(field('authPassword').value,'');
+  assert.equal(field('authError').textContent,'');
 });

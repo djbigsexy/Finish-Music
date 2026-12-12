@@ -8,7 +8,7 @@ export type TrackRecord = Database['public']['Tables']['tracks']['Row'];
 export type CloudClient = SupabaseClient<Database>;
 
 export const isCloudConfigured = Boolean(url && publishableKey);
-export const cloud: CloudClient | null = isCloudConfigured ? createClient<Database>(url!, publishableKey!) : null;
+export const cloud: CloudClient | null = isCloudConfigured ? createClient<Database>(url!, publishableKey!, { auth: { detectSessionInUrl: false } }) : null;
 export type CloudUser = User;
 
 export async function uploadAsset(

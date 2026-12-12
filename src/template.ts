@@ -2,7 +2,7 @@ export const template = String.raw`
   <div class="shell">
     <header class="topbar">
       <div class="brand"><div class="mark">FR</div><div><div class="brand-name">Finish Room</div><div class="brand-sub">A studio for finishing what you start</div></div></div>
-      <div class="top-actions"><span id="cloudState" class="cloud-state" role="status">Local only</span><button class="quiet" id="syncCloudBtn" type="button">Sync now</button><button class="quiet" id="authBtn" type="button">Connect cloud</button><button class="quiet" id="tracksBtn" type="button">All tracks</button><button class="quiet hidden" id="dashboardBtn" type="button">Current track</button><button class="quiet" id="exportBtn">Export backup</button><button class="primary" id="newProjectBtn">＋ New track</button></div>
+      <div class="top-actions"><span id="cloudState" class="cloud-state" role="status">Local only</span><button class="quiet" id="syncCloudBtn" type="button">Sync now</button><button class="quiet" id="authBtn" type="button">Sign in</button><button class="quiet" id="tracksBtn" type="button">All tracks</button><button class="quiet hidden" id="dashboardBtn" type="button">Current track</button><button class="quiet" id="exportBtn">Export backup</button><button class="primary" id="newProjectBtn">＋ New track</button></div>
     </header>
     <section class="tracks-page hidden" id="tracksPage" aria-labelledby="tracksPageTitle">
       <div class="tracks-page-head"><div><div class="eyebrow">The full lineup</div><h1 id="tracksPageTitle">All tracks</h1><p>Every song, grouped by its place in the production journey.</p></div><span class="count" id="trackTotal"></span></div>
@@ -42,5 +42,19 @@ export const template = String.raw`
   <div class="modal-back" id="deleteConfirmBack" role="alertdialog" aria-modal="true" aria-labelledby="deleteConfirmTitle" aria-describedby="deleteConfirmText"><div class="modal"><h3 id="deleteConfirmTitle">Delete this track?</h3><p id="deleteConfirmText" style="color:var(--muted);font-size:12px;margin:0 0 18px"></p><div class="modal-actions"><button class="quiet" type="button" id="cancelDelete">Keep track</button><button class="track-delete" type="button" id="confirmDelete">Delete track</button></div></div></div>
 
 
-  <div class="modal-back" id="authModalBack" role="dialog" aria-modal="true" aria-labelledby="authTitle"><form class="modal" id="authForm"><h3 id="authTitle">Connect Supabase</h3><p class="auth-copy">Enter your email and we’ll send a secure sign-in link. Your tracks will sync to your private account.</p><label class="field-label" for="authEmail">Email address</label><input id="authEmail" type="email" required autocomplete="email" placeholder="you@example.com"><div class="modal-actions"><button class="quiet" type="button" id="cancelAuth">Cancel</button><button class="primary" type="submit">Send sign-in link</button></div></form></div>
+  <div class="modal-back" id="authModalBack" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+    <form class="modal" id="authForm" method="post">
+      <h3 id="authTitle">Sign in to Finish Room</h3>
+      <p class="auth-copy">Use your existing account to sync your tracks.</p>
+      <label class="field-label" for="authEmail">Email address</label>
+      <input id="authEmail" type="email" autocomplete="username" required autocapitalize="none" spellcheck="false">
+      <label class="field-label" for="authPassword">Password</label>
+      <input id="authPassword" type="password" autocomplete="current-password" required>
+      <div id="authError" role="alert"></div>
+      <div class="modal-actions">
+        <button class="quiet" type="button" id="cancelAuth">Cancel</button>
+        <button class="primary" type="submit" id="submitAuth">Sign in</button>
+      </div>
+    </form>
+  </div>
 `;
